@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PriceFlow ERP | Sistema de Formação e Gestão de Preços</title>
+    <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="is-logged-out">
+
+    <!-- BACKDROP MOBILE -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- NAVEGAÇÃO LATERAL (SIDEBAR ERP) -->
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <div class="brand">
+                <div class="brand-icon">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                    </svg>
+                </div>
+                <div class="brand-text">
+                    <span class="brand-name">PriceFlow</span>
+                    <span class="brand-tag">ERP Enterprise</span>
+                </div>
+            </div>
+            <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" aria-label="Fechar menu">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <div class="sidebar-menu-label">Módulos do Sistema</div>
+
+        <nav id="main-nav">
+            <a href="#prices" data-page="prices" class="active" aria-current="page">
+                <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2"/>
+                    <path d="M3 9h18M9 21V9"/>
+                </svg>
+                <span>Tabela de Preços</span>
+            </a>
+
+            <a href="#suppliers" data-page="suppliers">
+                <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                </svg>
+                <span>Fornecedores</span>
+            </a>
+
+            <a href="#settings" data-page="settings">
+                <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+                <span>Parâmetros Globais</span>
+            </a>
+            <a href="#admin" data-page="admin" id="admin-nav-link" hidden>
+                <span class="nav-icon" aria-hidden="true">⚙</span>
+                <span>Admin</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="sys-status">
+                <span class="status-indicator online"></span>
+                <span>Motor de Cálculo v1.0</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main>
+
+        <!-- TOP BAR / HEADER -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" id="sidebar-toggle-btn" class="sidebar-toggle-btn" aria-label="Abrir menu de navegação">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+                <button type="button" id="sidebar-collapse-btn" class="sidebar-collapse-btn" aria-label="Recolher menu" title="Recolher menu">‹</button>
+                <div class="page-meta">
+                    <div class="breadcrumb">
+                        <span>PriceFlow ERP</span>
+                        <span class="breadcrumb-separator">/</span>
+                        <span id="breadcrumb-current">Tabela de Preços</span>
+                    </div>
+                    <h1 id="page-title">Tabela de Preços</h1>
+                    <p id="page-description">Gestão de atualizações e cálculos de preços com memória fiscal.</p>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+                <button type="button" id="theme-toggle" class="btn btn-secondary btn-sm" aria-label="Ativar tema escuro" title="Ativar tema escuro">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"></path>
+                    </svg>
+                </button>
+                <div id="user-profile-badge" class="user-badge" hidden>
+                    <button type="button" class="profile-trigger" id="profile-trigger" aria-label="Ver perfil do usuário"><span class="user-avatar" id="user-avatar">GJ</span></button>
+                    <div class="user-info">
+                        <strong id="who">Usuário</strong>
+                        <span id="user-role-badge" class="role-tag">Administrador</span>
+                    </div>
+                    <button type="button" id="logout-btn" class="btn btn-ghost btn-sm" title="Encerrar sessão">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                            <polyline points="16 17 21 12 16 7"></polyline>
+                            <line x1="21" y1="12" x2="9" y2="12"></line>
+                        </svg>
+                        <span>Sair</span>
+                    </button>
+                </div>
+                <div id="auth-status-logged-out" class="logged-out-indicator">
+                    <span>Não autenticado</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- TELA DE LOGIN (ERP MODERN AUTH) -->
+        <section id="login" class="login-wrapper">
+            <div class="login-card">
+                <div class="login-header">
+                    <div class="login-logo">
+                        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                        </svg>
+                    </div>
+                    <h2>PriceFlow ERP</h2>
+                    <p>Acesse com suas credenciais corporativas</p>
+                </div>
+
+                <form id="login-form" class="login-form" novalidate>
+                    <div class="form-group">
+                        <label for="username">Usuário ou Identificação</label>
+                        <div class="input-with-icon">
+                            <svg class="input-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                                <circle cx="12" cy="7" r="4"/>
+                            </svg>
+                            <input id="username" type="text" placeholder="Ex: GabrielJustino" autocomplete="username" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Senha de Acesso</label>
+                        <div class="input-with-icon">
+                            <svg class="input-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            </svg>
+                            <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" required>
+                            <button type="button" id="toggle-password" class="password-toggle" aria-label="Mostrar senha">Mostrar</button>
+                        </div>
+                    </div>
+
+                    <p id="loginmsg" class="login-feedback" role="alert" hidden></p>
+
+                    <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block">
+                        <span class="btn-text">Entrar no Sistema</span>
+                    </button>
+                </form>
+
+                <div class="login-footer">
+                    <span>Ambiente Seguro • PriceFlow v2.0 Enterprise</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- APLICAÇÃO PRINCIPAL (EXIBIDA APÓS LOGIN) -->
+        <div id="app" hidden>
+
+            <!-- PÁGINA 1: TABELA DE PREÇOS & DASHBOARD -->
+            <section id="page-prices" class="page-content">
+
+                <!-- DASHBOARD METRICS (KPIs) -->
+                <section id="dashboard" class="dashboard-section">
+                    <div class="section-title-wrap">
+                        <h2>Visão Geral Operacional</h2>
+                        <span class="section-subtitle">Indicadores consolidados em tempo real</span>
+                    </div>
+                    <div id="stats" class="stats-grid">
+                        <!-- Renderizado via app.js -->
+                    </div>
+                </section>
+
+                <!-- ATUALIZAÇÕES DE PREÇOS -->
+                <section id="updates" class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Gestão de Atualizações</h2>
+                            <p class="panel-description">Crie novas sessões de cálculo ou acesse lotes de precificação anteriores.</p>
+                        </div>
+                    </div>
+
+                    <!-- CARD DE CRIAÇÃO -->
+                    <div class="create-update-box">
+                        <h3>Nova Atualização de Preços</h3>
+                        <form id="form-create-update" class="create-update-grid">
+                            <div class="form-group">
+                                <label for="update-title">Título / Lote de Precificação</label>
+                                <input id="update-title" name="title" placeholder="Ex: Tabela Maio 2026 - Linha Automotiva" required>
+                                <!-- Campo legado com mesmo id para retrocompatibilidade -->
+                                <input id="title" type="hidden">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="update-refdate">Data de Referência</label>
+                                <input id="update-refdate" name="reference_date" type="date" required>
+                                <!-- Campo legado com mesmo id para retrocompatibilidade -->
+                                <input id="refdate" type="hidden">
+                            </div>
+
+                            <div class="form-group form-actions-inline">
+                                <button id="create-update" type="submit" class="btn btn-primary">
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    </svg>
+                                    <span>Criar Atualização</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- LISTA DE ATUALIZAÇÕES CADASTRADAS -->
+                    <div class="update-list-container">
+                        <div class="sub-header-row">
+                            <h3>Lotes Cadastrados</h3>
+                            <span id="update-count-badge" class="badge badge-neutral">Carregando...</span>
+                        </div>
+                        <div id="updatelist" class="update-grid">
+                            <!-- Renderizado via app.js -->
+                        </div>
+                    </div>
+
+                    <!-- PAINEL DA ATUALIZAÇÃO ATIVA -->
+                    <div id="active-update-panel" class="active-update-wrapper" hidden>
+                        <div class="active-update-header">
+                            <div class="active-update-info">
+                                <span class="active-badge">Atualização Selecionada</span>
+                                <h3 id="active-update-title">-</h3>
+                                <div class="active-update-details">
+                                    <span id="active-update-date">-</span>
+                                    <span id="active-update-status" class="badge badge-warning">Rascunho</span>
+                                </div>
+                            </div>
+                            <div id="update-actions" class="active-update-actions">
+                                <!-- Botões dinâmicos de Ação (Finalizar, Exportar) -->
+                            </div>
+                        </div>
+
+                        <!-- ENTRADA LINEAR DE ITENS NO ESTILO PLANILHA -->
+                        <div id="item-entry" class="spreadsheet-entry-panel">
+                            <div class="spreadsheet-entry-header">
+                                <div class="spreadsheet-title-wrap">
+                                    <div class="title-with-badge">
+                                        <h4 id="item-form-title">Entrada Linear de Linha (Estilo Planilha)</h4>
+                                        <span class="badge badge-info">Modo Planilha</span>
+                                    </div>
+                                    <p class="section-subtitle">
+                                        Preencha os campos em linha e pressione <strong>Enter</strong> ou clique em <strong>+ Inserir Linha</strong> para cadastrar rapidamente.
+                                    </p>
+                                </div>
+                                <div class="spreadsheet-header-actions">
+                                    <button type="button" id="btn-toggle-entry-form" class="btn btn-secondary btn-sm" title="Focar na Referência">
+                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                                        </svg>
+                                        <span>Nova Linha</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Formulário linear estilo planilha -->
+                            <div id="itemform" class="spreadsheet-form-container"></div>
+                        </div>
+
+                        <!-- MEMÓRIA DE CÁLCULO E RESULTADOS -->
+                        <div id="grid" class="calculation-grid-section">
+                            <div class="grid-section-header">
+                                <div>
+                                    <h4>Memória de Cálculo e Resultados Fiscais</h4>
+                                    <p class="section-subtitle">Acompanhe a decomposição de custos de aquisição e sugestões de venda.</p>
+                                </div>
+                                <div id="table-toolbar" class="table-toolbar">
+                                    <!-- Ações da tabela serão inseridas aqui ou dentro de #operational-table -->
+                                </div>
+                            </div>
+
+                            <!-- TABELA OPERACIONAL (CONTAINER CRÍTICO) -->
+                            <div id="operational-table" class="operational-table-container">
+                                <div class="empty-state">
+                                    <p>Nenhuma linha adicionada a esta atualização. Clique em "Adicionar Item" acima.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </section>
+
+            </section>
+
+            <section id="page-admin" class="page-content" hidden>
+                <section class="panel">
+                    <div class="panel-header"><div><h2>Administração</h2><p class="panel-description">Gerencie contas, fornecedores e parâmetros do sistema.</p></div></div>
+                    <div class="admin-toolbar">
+                        <button type="button" class="btn btn-secondary" data-admin-tab="users">Usuários</button>
+                        <button type="button" class="btn btn-secondary" data-admin-tab="suppliers">Fornecedores</button>
+                        <button type="button" class="btn btn-secondary" data-admin-tab="settings">Parâmetros globais</button>
+                    </div>
+                    <div id="admin-content"></div>
+                </section>
+            </section>
+
+            <!-- PÁGINA 2: FORNECEDORES -->
+            <section id="page-suppliers" class="page-content" hidden>
+                <section id="suppliers" class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Cadastro de Fornecedores</h2>
+                            <p class="panel-description">Consulte parâmetros comerciais, alíquotas de IPI, Simples Nacional e margens históricas.</p>
+                        </div>
+                    </div>
+
+                    <div class="filter-bar">
+                        <div class="search-input-wrapper">
+                            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input id="supplierq" placeholder="Buscar por razão social ou fantasia..." autocomplete="off">
+                        </div>
+                        <span id="supplier-count-badge" class="badge badge-neutral">Carregando...</span>
+                    </div>
+
+                    <div id="supplierlist" class="suppliers-table-wrapper">
+                        <!-- Tabela renderizada via app.js -->
+                    </div>
+                </section>
+            </section>
+
+            <!-- PÁGINA 3: PARÂMETROS GLOBAIS -->
+            <section id="page-settings" class="page-content" hidden>
+                <section id="settings" class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Parâmetros Globais do Sistema</h2>
+                            <p class="panel-description">Constantes tributárias e comerciais utilizadas pelo motor de cálculo de precificação.</p>
+                        </div>
+                    </div>
+
+                    <div id="settingslist" class="settings-container">
+                        <!-- Renderizado via app.js -->
+                    </div>
+                </section>
+            </section>
+
+        </div>
+
+    </main>
+
+    <!-- CONTAINER DE TOASTS MODERNOS (ERP FEEDBACK) -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- MODAL ERP PARA EDIÇÃO DE PARÂMETROS OU CONFIRMAÇÕES -->
+    <div id="erp-modal" class="modal-backdrop" hidden>
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 id="modal-title">Título do Modal</h3>
+                <button type="button" id="modal-close-btn" class="modal-close-btn" aria-label="Fechar">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div id="modal-body" class="modal-body">
+                <!-- Conteúdo do modal -->
+            </div>
+            <div id="modal-footer" class="modal-footer">
+                <!-- Botões de ação -->
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js" defer></script>
+</body>
+</html>
