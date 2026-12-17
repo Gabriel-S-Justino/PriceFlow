@@ -155,7 +155,7 @@ def record_audit(
     safe_old, safe_new = _safe_data(old), _safe_data(new)
     old_json = json.dumps(safe_old, ensure_ascii=False, default=str) if old is not None else None
     new_json = json.dumps(safe_new, ensure_ascii=False, default=str) if new is not None else None
-    db.execute(
+    cur = db.execute(
         '''INSERT INTO audit_logs(
                user_id, action, entity, entity_id, old_values, new_values, ip
            ) VALUES (?, ?, ?, ?, ?, ?, ?)''',
@@ -168,6 +168,7 @@ def record_audit(
     timestamp_text = timestamp.strftime('%d/%m/%Y %H:%M:%S %z')
     lines = [
         f'[{timestamp_text}]',
+        f'Evento #{cur.lastrowid}',
         f'Usuário: {json.dumps(actor, ensure_ascii=False)}',
         f'Ação: {action_name}',
         f'Registro: {entity_name} #{entity_id}',
@@ -177,4 +178,28 @@ def record_audit(
     lines.append(f'Endereço de origem: {ip or "não informado"}')
     lines.append('-' * 72)
     lines.append('')
-    _append_file(timestamp, '\n'.join(lines))
+    db.execute('INSERT INTO audit_outbox(id,event_time,content) VALUES(?,?,?)',
+               (cur.lastrowid, timestamp.isoformat(), '\n'.join(lines)))
+
+
+def flush_pending_audit(db, limit=100):
+    """SQLite is authoritative. Retry file delivery after successful commit.
+
+    A crash after append may duplicate an event, identified by its stable ID.
+    A failed delivery never invalidates a committed business operation.
+    """
+    try:
+        db.execute('BEGIN IMMEDIATE')
+        rows = db.execute('SELECT id,event_time,content FROM audit_outbox ORDER BY id LIMIT ?', (limit,)).fetchall()
+        for row in rows:
+            _append_file(datetime.fromisoformat(row['event_time']), row['content'])
+            db.execute('DELETE FROM audit_outbox WHERE id=?', (row['id'],))
+        db.commit()
+    except Exception:
+        db.rollback()
+        current_app.logger.exception('Auditoria de arquivo pendente; registro no banco preservado.')
+
+
+def commit_with_audit(db):
+    db.commit()
+    flush_pending_audit(db)

@@ -9,3 +9,19 @@ logs/*
 !logs/.gitkeep
 !logs/README.md
 import_errors.log
+# Dados operacionais e backups nunca pertencem ao repositório.
+instance/*
+!instance/.gitkeep
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+backups/
+source/*.xlsx
+!source/modelo_exportacao.xlsx
+.coverage
+htmlcov/
+.ruff_cache/

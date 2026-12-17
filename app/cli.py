@@ -4,7 +4,7 @@ import sqlite3
 from getpass import getuser
 from werkzeug.security import generate_password_hash
 from app.db import get_db
-from app.services.audit_service import record_audit
+from app.services.audit_service import record_audit, commit_with_audit, flush_pending_audit
 
 
 def register(app):
@@ -60,7 +60,7 @@ def register(app):
                 new={'name': name, 'username': username, 'role': role, 'active': 1},
                 actor_label=f'Cadastro via CLI ({getuser()})'
             )
-            db.commit()
+            commit_with_audit(db)
 
         except sqlite3.IntegrityError as e:
             db.rollback()
@@ -118,7 +118,7 @@ def register(app):
             new={'destination': destination},
             actor_label=f'Backup via CLI ({getuser()})'
         )
-        src.commit()
+        commit_with_audit(src)
 
         click.echo(
             f'Backup gravado com sucesso em: {destination}'
@@ -129,6 +129,8 @@ def register(app):
         """Verifica integridade das tabelas do sistema."""
         db = get_db()
 
+        if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok' or db.execute('PRAGMA foreign_key_check').fetchone():
+            raise click.ClickException('Banco apresenta inconsistências de integridade.')
         tables = [
             row[0]
             for row in db.execute(
@@ -148,7 +150,8 @@ def register(app):
             'price_update_items',
             'audit_logs',
             'login_rate_limits',
-            'user_session_versions'
+            'user_session_versions', 'sessions', 'audit_outbox', 'item_overrides',
+            'price_update_item_values', 'schema_migrations', 'supplier_history', 'global_settings_history'
         ]
 
         missing = [
@@ -212,3 +215,10 @@ def register(app):
                 '[AVISO] Nenhum administrador ativo encontrado. '
                 'Use: flask --app run.py create-admin'
             )
+
+    @app.cli.command('flush-audit')
+    def flush_audit():
+        """Retry pending audit file deliveries."""
+        flush_pending_audit(get_db(), limit=10000)
+        pending = get_db().execute('SELECT count(*) FROM audit_outbox').fetchone()[0]
+        click.echo(f'Eventos pendentes: {pending}')

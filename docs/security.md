@@ -6,10 +6,10 @@ Este documento descreve os controles implementados e as medidas necessárias na 
 
 - Senhas são armazenadas como hashes criados pelo Werkzeug; a aplicação não registra senhas ou hashes na auditoria.
 - Falhas de autenticação retornam a mesma mensagem para usuário inexistente, senha incorreta e conta inativa. Para usuário inexistente, a aplicação também executa uma verificação de hash fictícia para reduzir diferenças de tempo.
-- Login é limitado a **30 tentativas por endereço de origem** e **20 falhas por identificador de usuário**, cada limite em uma janela fixa de 15 minutos. Tentativas por usuário são agrupadas sem distinção entre maiúsculas e minúsculas; a autenticação em si continua usando o identificador armazenado.
+- Login é limitado a **30 tentativas por endereço de origem** e **20 tentativas concorrentes ou falhas por identificador de usuário**, cada limite em uma janela fixa de 15 minutos. Tentativas por usuário são agrupadas sem distinção entre maiúsculas e minúsculas; a autenticação em si continua usando o identificador armazenado.
 - Os identificadores de origem e usuário são armazenados como HMAC-SHA256 com a `SECRET_KEY`, sem guardar IP ou nome de usuário no contador. Contadores com mais de 24 horas são removidos durante novas tentativas de login.
 - Os cookies usam `HttpOnly` e `SameSite=Lax`. Em produção, `SESSION_COOKIE_SECURE` é verdadeiro por padrão e deve permanecer assim quando o navegador acessa o sistema por HTTPS. O token CSRF é necessário em operações que alteram dados.
-- Alterações de senha, perfil ou ativação revogam sessões já emitidas para a conta. Mudanças de papel são verificadas novamente no banco em cada requisição autenticada.
+- O logout revoga a sessão individual no servidor; alterações de senha, perfil ou ativação revogam sessões já emitidas para a conta. Mudanças de papel são verificadas novamente no banco em cada requisição autenticada.
 - O login aceita nomes de usuário de até 80 caracteres e senhas de até 1024 caracteres; cadastros exigem senha com pelo menos 10 caracteres.
 
 ## Requisições, autorização e dados
@@ -23,7 +23,7 @@ Este documento descreve os controles implementados e as medidas necessárias na 
 
 ## Transporte e execução
 
-- O `SESSION_COOKIE_SECURE` do `.env.example` está habilitado. Para desenvolvimento por HTTP em `localhost`, configure `SESSION_COOKIE_SECURE=false` apenas no `.env` local. Não use essa exceção em produção.
+- O `SESSION_COOKIE_SECURE` do `.env.example` está habilitado. Para desenvolvimento por HTTP em `localhost`, use `python run.py --dev` ou configure `FLASK_ENV=development` e `SESSION_COOKIE_SECURE=false` apenas no `.env` local. Não use essa exceção em produção.
 - A aplicação não fornece HTTPS nem redirecionamento HTTP para HTTPS. Em rede, coloque-a atrás de proxy reverso com TLS e firewall restritivo, ou mantenha o acesso em uma rede privada confiável.
 - O servidor de desenvolvimento força escuta em `127.0.0.1`; ele não deve ser usado para servir usuários. Para execução normal, use Waitress.
 - O controle de tentativas usa `request.remote_addr`. O PriceFlow não confia automaticamente em `X-Forwarded-For`. Se todos os acessos vierem por um proxy, eles podem compartilhar o mesmo limite por origem; configure uma integração de proxy confiável antes de alterar esse comportamento.
@@ -31,7 +31,7 @@ Este documento descreve os controles implementados e as medidas necessárias na 
 
 ## Migração e verificação
 
-A migração `database/migrations/003_login_rate_limits.sql` cria os contadores de tentativas e as versões de sessão; `003_login_rate_limits_down.sql` remove essas estruturas. O esquema idempotente e as atualizações compatíveis com bancos existentes são aplicados por `app/db.py` na inicialização. Faça backup antes de qualquer reversão manual.
+A versão 4 de `app/db.py` aplica o esquema e as migrações automaticamente. Consulte database/README.md. Faça backup antes da migração e restaure-o em caso de reversão.
 
 Os testes de segurança estão em `tests/test_security.py` e cobrem resposta uniforme de login, limitação, anonimização dos contadores, revogação de sessão, health check, validação de entrada e atributos do cookie. Execute `pytest -q` na raiz.
 

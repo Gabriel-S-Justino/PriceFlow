@@ -1,11 +1,13 @@
 import hmac
+import hashlib
+import time
 import secrets
 from functools import wraps
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, current_app, jsonify, request, session
 
 from app.db import get_db
-from app.services.audit_service import record_audit
+from app.services.audit_service import record_audit, commit_with_audit
 from app.services.auth_service import login
 
 
@@ -18,7 +20,21 @@ def require_user(fn):
         uid = session.get('uid')
         if not uid:
             return jsonify(error='Autenticação necessária'), 401
-        user = get_db().execute(
+        db = get_db()
+        token = session.get('sid')
+        if not token:
+            session.clear()
+            return jsonify(error='Sessão inválida'), 401
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        now = int(time.time())
+        valid = db.execute(
+            'SELECT last_seen FROM sessions WHERE token_hash=? AND user_id=? AND last_seen>=? AND created_at>=?',
+            (token_hash, uid, now - current_app.config['SESSION_MINUTES'] * 60, now - 86400)
+        ).fetchone()
+        if not valid:
+            session.clear()
+            return jsonify(error='Sessão inválida ou expirada'), 401
+        user = db.execute(
             '''SELECT u.role,u.active,COALESCE(v.version, 1) AS session_version
                FROM users u LEFT JOIN user_session_versions v ON v.user_id=u.id
                WHERE u.id=?''',
@@ -38,6 +54,10 @@ def require_user(fn):
                 request_token.encode('utf-8'), csrf_token.encode('utf-8')
             ):
                 return jsonify(error='CSRF inválido'), 400
+        if valid['last_seen'] < now - 60:
+            db.execute('UPDATE sessions SET last_seen=? WHERE token_hash=? AND last_seen<?',
+                       (now, token_hash, now - 60))
+            db.commit()
         return fn(*args, **kwargs)
     return wrapped
 
@@ -70,8 +90,14 @@ def do_login():
     session['role'] = user['role']
     session['session_version'] = user['session_version']
     session['csrf_token'] = secrets.token_urlsafe(32)
+    session['sid'] = secrets.token_urlsafe(32)
+    now = int(time.time())
+    db.execute('DELETE FROM sessions WHERE last_seen<? OR created_at<?',
+               (now - current_app.config['SESSION_MINUTES'] * 60, now - 86400))
+    db.execute('INSERT INTO sessions(token_hash,user_id,created_at,last_seen) VALUES(?,?,?,?)',
+               (hashlib.sha256(session['sid'].encode()).hexdigest(), user['id'], now, now))
     record_audit(db, 'login', 'users', user['id'])
-    db.commit()
+    commit_with_audit(db)
     return jsonify(
         id=user['id'], name=user['name'], username=user['username'],
         role=user['role'], csrf_token=session['csrf_token']
@@ -83,8 +109,9 @@ def do_login():
 def logout():
     db = get_db()
     uid = session['uid']
+    db.execute('DELETE FROM sessions WHERE token_hash=?', (hashlib.sha256(session['sid'].encode()).hexdigest(),))
     record_audit(db, 'logout', 'users', uid)
-    db.commit()
+    commit_with_audit(db)
     session.clear()
     return jsonify(ok=True)
 

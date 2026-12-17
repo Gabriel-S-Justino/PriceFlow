@@ -7,6 +7,7 @@ import json
 from io import BytesIO
 from app import create_app
 from app.db import get_db
+from app.services.validation_service import PARAMS
 from openpyxl import load_workbook
 from werkzeug.security import generate_password_hash
 
@@ -31,6 +32,8 @@ def test_api_full_flow(tmp_path):
             "INSERT INTO suppliers(name, origin, ipi, simples, freight, margin_old) VALUES(?, ?, ?, ?, ?, ?)",
             ('Fornecedor Alpha', 'N', '5.0', '0.0', '10.0', '70.0')
         )
+        db.executemany('INSERT INTO global_settings(key,value) VALUES(?,?)',
+                       [(k,v[2]) for k,v in PARAMS.items()])
         db.commit()
 
     client = app.test_client()
@@ -119,7 +122,7 @@ def test_api_full_flow(tmp_path):
     res = client.get(f'/api/updates/{update_id}/export')
     assert res.status_code == 200
     exported = load_workbook(BytesIO(res.data), data_only=False)
-    assert exported.sheetnames == ['MODELO-V2']
+    assert exported.sheetnames == ['MODELO-V2', 'Informados']
     exported_sheet = exported['MODELO-V2']
     assert {'F1:AC1', 'G4:V4', 'AC5:AG5'} <= {
         str(merged) for merged in exported_sheet.merged_cells.ranges
@@ -190,6 +193,8 @@ def test_export_extends_model_when_batch_exceeds_template_capacity(tmp_path):
             'INSERT INTO users(name,username,password_hash,role) VALUES(?,?,?,?)',
             ('Admin', 'admin_export', generate_password_hash('long-export-password'), 'administrador')
         )
+        db.executemany('INSERT INTO global_settings(key,value) VALUES(?,?)',
+                       [(k,v[2]) for k,v in PARAMS.items()])
         db.commit()
 
     client = app.test_client()

@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import create_app
 from app.db import get_db
-from app.services.audit_service import record_audit
+from app.services.audit_service import record_audit, commit_with_audit
 from werkzeug.security import generate_password_hash
 
 
@@ -36,7 +36,7 @@ def test_audit_writes_readable_daily_file_and_redacts_credentials(tmp_path):
             ip='127.0.0.1',
             timestamp=datetime(2026, 11, 3, 9, 7, 5, tzinfo=ZoneInfo('America/Fortaleza'))
         )
-        db.commit()
+        commit_with_audit(db)
 
         log_file = logs_dir / '2026' / 'Novembro' / '03.log'
         content = log_file.read_text(encoding='utf-8')
