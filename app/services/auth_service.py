@@ -75,9 +75,7 @@ def login(db, username, password, remote_addr):
     ip_key = _bucket_key(f'ip:{remote_addr or "unknown"}')
     identity_key = _bucket_key(f'identity:{normalized_username}')
     allowed_ip = _consume_bucket(db, ip_key, now, LOGIN_IP_LIMIT)
-    allowed_identity = (
-        _current_bucket_attempts(db, identity_key, now) < LOGIN_IDENTITY_LIMIT
-    )
+    allowed_identity = allowed_ip and _consume_bucket(db, identity_key, now, LOGIN_IDENTITY_LIMIT)
     db.execute(
         'DELETE FROM login_rate_limits WHERE window_started < ?',
         (now - 24 * 60 * 60,)
@@ -97,8 +95,9 @@ def login(db, username, password, remote_addr):
     password_matches = check_password_hash(hash_to_check, password)
 
     if not user or not user['active'] or not password_matches:
-        _consume_bucket(db, identity_key, now, LOGIN_IDENTITY_LIMIT)
-        db.commit()
         return None, 'invalid'
 
+    db.execute('UPDATE login_rate_limits SET attempts=MAX(attempts-1,0) WHERE bucket_key=? AND window_started=?',
+               (identity_key, now - now % LOGIN_WINDOW_SECONDS))
+    db.commit()
     return user, None

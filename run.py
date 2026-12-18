@@ -2,6 +2,11 @@ import os
 import sys
 from app import create_app
 
+# Selecionar o ambiente antes de validar a configuração da aplicação.
+if __name__ == "__main__" and ("--dev" in sys.argv or os.environ.get("FLASK_DEBUG", "").lower() in ("true", "1")):
+    os.environ["FLASK_ENV"] = "development"
+    os.environ["SESSION_COOKIE_SECURE"] = "false"
+
 app = create_app()
 
 if __name__ == '__main__':

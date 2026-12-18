@@ -12,6 +12,9 @@ let currentRows = [];
 let showDetailedColumns = false;
 let adminTab = 'users';
 let confirmationResolver = null;
+let sessionGeneration = 0;
+let openUpdateSequence = 0;
+let saveInProgress = false;
 
 // Auxiliar de seleção DOM
 const $ = (selector) => document.querySelector(selector);
@@ -81,11 +84,16 @@ function openModal(title, bodyHtml, footerHtml) {
   $('#modal-body').innerHTML = bodyHtml;
   $('#modal-footer').innerHTML = footerHtml;
   modal.hidden = false;
+  modal.dataset.focusReturn = document.activeElement?.id || '';
+  modal.querySelector('input, select, button')?.focus();
 }
 
 function closeModal() {
   const modal = $('#erp-modal');
-  if (modal) modal.hidden = true;
+  if (modal) {
+    modal.hidden = true;
+    if (modal.dataset.focusReturn) document.getElementById(modal.dataset.focusReturn)?.focus();
+  }
   if (confirmationResolver) {
     const resolve = confirmationResolver;
     confirmationResolver = null;
@@ -121,6 +129,7 @@ function confirmAction(title, message, confirmText = 'Confirmar', isDanger = fal
    ========================================================================== */
 
 async function api(url, opts = {}) {
+  const generation = sessionGeneration;
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { 'X-CSRFToken': token } : {}),
@@ -133,6 +142,7 @@ async function api(url, opts = {}) {
   });
 
   const data = await response.json().catch(() => ({}));
+  if (generation !== sessionGeneration) throw new Error('Sessão alterada. Solicitação anterior descartada.');
 
   if (!response.ok) {
     if (response.status === 401 && !url.includes('/login') && !url.includes('/me')) {
@@ -145,8 +155,20 @@ async function api(url, opts = {}) {
 }
 
 function handleUnauthorized() {
+  sessionGeneration++;
+  openUpdateSequence++;
   token = null;
   currentUser = null;
+  activeUpdate = null;
+  activeUpdateData = null;
+  currentRows = [];
+  suppliers = [];
+  for (const selector of ['#updatelist','#operational-table','#itemform','#admin-content','#supplierlist','#settingslist','#stats','#update-actions']) {
+    const node = $(selector);
+    if (node) node.replaceChildren();
+  }
+  if ($('#active-update-panel')) $('#active-update-panel').hidden = true;
+  closeModal();
   document.body.classList.add('is-logged-out');
   $('#login').hidden = false;
   $('#app').hidden = true;
@@ -202,12 +224,22 @@ function formatSettingValue(setting) {
   return number.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
 }
 
+// Shift a decimal point without rounding through IEEE-754.
+function shiftDecimal(value, places) {
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(String(value));
+  if (!match || !(match[2] || match[3])) return '';
+  const exponent = Number(match[4] || 0) + places;
+  if (!Number.isInteger(exponent) || Math.abs(exponent) > 150) return '';
+  const digits = match[2] + (match[3] || '');
+  const position = match[2].length + exponent;
+  const decimal = position <= 0 ? '0.' + '0'.repeat(-position) + digits :
+    position >= digits.length ? digits + '0'.repeat(position - digits.length) :
+    digits.slice(0, position) + '.' + digits.slice(position);
+  return (match[1] === '-' ? '-' : '') + decimal.replace(/^0+(?=\d)/, '');
+}
+
 function settingInputValue(setting) {
-  const number = Number(setting.value);
-  if (!Number.isFinite(number)) return '';
-  return percentageSettingKeys.has(setting.key)
-    ? String(number * 100)
-    : String(number);
+  return shiftDecimal(setting.value, percentageSettingKeys.has(setting.key) ? 2 : 0);
 }
 
 function formatDateBR(dateStr) {
@@ -312,6 +344,7 @@ function setupAuthenticatedState(user) {
   if ($('#user-avatar')) $('#user-avatar').textContent = getInitials(user.name || user.username);
   if ($('#user-role-badge')) $('#user-role-badge').textContent = ({administrador:'Administrador',operador:'Operador',gerente:'Gerente'})[user.role] || user.role;
   if ($('#admin-nav-link')) $('#admin-nav-link').hidden = user.role !== 'administrador';
+  if ($('.create-update-box')) $('.create-update-box').hidden = !['administrador','operador'].includes(user.role);
 
   showPage(window.location.hash.slice(1) || 'prices');
 }
@@ -376,8 +409,9 @@ async function logout() {
 
   try {
     await api('/logout', { method: 'POST' });
-  } catch {
-    // Prossegue com logout local mesmo com erro de rede
+  } catch (error) {
+    showToast('Não foi possível confirmar o encerramento da sessão. Tente novamente.', 'error');
+    return;
   }
 
   handleUnauthorized();
@@ -527,7 +561,7 @@ async function loadUpdates() {
 
     if (!updates || updates.length === 0) {
       container.innerHTML = `
-        <div class="empty-state" style="grid-column: 1 / -1;">
+        <div class="empty-state span-all">
           <p>Nenhuma atualização cadastrada. Utilize o formulário acima para iniciar.</p>
         </div>
       `;
@@ -539,6 +573,8 @@ async function loadUpdates() {
       const statusBadge = `<span class="badge ${update.status === 'finalizado' ? 'badge-success' : update.status === 'em_analise' ? 'badge-info' : 'badge-warning'}">${statusNames[update.status] || 'Rascunho'}</span>`;
       
       const isActive = activeUpdate && String(activeUpdate) === String(update.id);
+      const canDelete = update.status !== 'finalizado' && (currentUser.role === 'administrador' ||
+        (currentUser.role === 'operador' && update.status === 'rascunho' && update.created_by === currentUser.id));
 
       return `
         <div class="update-card ${isActive ? 'active-card' : ''}" data-update-id="${update.id}">
@@ -558,12 +594,12 @@ async function loadUpdates() {
           <div class="update-card-footer">
             <span class="badge badge-neutral">ID #${update.id}</span>
             <div class="card-footer-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-delete-update="${update.id}" title="Excluir Lote">
+              ${canDelete ? `<button type="button" class="btn btn-ghost btn-sm" data-delete-update="${update.id}" title="Excluir Lote" aria-label="Excluir lote">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
                   <polyline points="3 6 5 6 21 6"></polyline>
                   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                 </svg>
-              </button>
+              </button>` : ''}
               <button type="button" class="btn btn-secondary btn-sm" data-open-update="${update.id}">
                 <span>${isActive ? 'Visualizando' : 'Abrir Lote'}</span>
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
@@ -657,15 +693,14 @@ async function deleteUpdate(updateId) {
 
 async function openUpdate(id) {
   try {
+    const seq = ++openUpdateSequence;
+    const [result, details] = await Promise.all([
+      api(`/updates/${id}/items`), api(`/updates/${id}`)
+    ]);
+    if (seq !== openUpdateSequence || !currentUser) return;
     activeUpdate = id;
-
-    // Busca itens da atualização
-    const result = await api(`/updates/${id}/items`);
     currentRows = Array.isArray(result) ? result : (result.items || []);
-
-    // Busca detalhes do lote nas atualizações cadastradas
-    const allUpdates = await api('/updates');
-    activeUpdateData = allUpdates.find(u => String(u.id) === String(id));
+    activeUpdateData = details;
 
     // Exibe o painel de atualização ativa
     const panel = $('#active-update-panel');
@@ -701,6 +736,7 @@ async function openUpdate(id) {
           </svg>
           <span>Exportar Planilha Excel</span>
         </a>
+        ${isFinalized && ['administrador','operador'].includes(currentUser.role) ? '<button type="button" id="revision-update" class="btn btn-secondary">Criar revisão</button>' : ''}
         ${canSubmit || canFinalize ? `
           <button type="button" id="finalize-update" class="btn btn-primary">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -710,7 +746,7 @@ async function openUpdate(id) {
             <span>${canSubmit ? 'Enviar para análise' : 'Finalizar'}</span>
           </button>
         ` : ''}
-        ${currentUser.role === 'administrador' || (status === 'rascunho' && currentUser.role === 'operador' && activeUpdateData.created_by === currentUser.id) ? `<button type="button" id="delete-current-update" class="btn btn-ghost btn-danger-action" title="Excluir este lote de precificação">
+        ${!isFinalized && (currentUser.role === 'administrador' || (status === 'rascunho' && currentUser.role === 'operador' && activeUpdateData.created_by === currentUser.id)) ? `<button type="button" id="delete-current-update" class="btn btn-ghost btn-danger-action" title="Excluir este lote de precificação">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="3 6 5 6 21 6"></polyline>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -719,6 +755,11 @@ async function openUpdate(id) {
         </button>` : ''}
       `;
 
+      $('#revision-update')?.addEventListener('click', async () => {
+        if (!await confirmAction('Criar revisão','Criar um novo rascunho sem modificar o lote finalizado?','Criar revisão')) return;
+        try { const result = await api(`/updates/${id}/revision`, {method:'POST'}); await refresh(); await openUpdate(result.id); }
+        catch(error) { showToast(error.message,'error'); }
+      });
       $('#delete-current-update')?.addEventListener('click', () => {
         deleteUpdate(id);
       });
@@ -915,7 +956,14 @@ function renderOperationalTable(rows) {
     $('#toggle-details')?.addEventListener('click', () => {
       showDetailedColumns = !showDetailedColumns;
       renderOperationalTable(currentRows);
-      renderItemForm();
+      const form = $('#item-edit-form');
+      if (form) {
+        for (const field of form.querySelectorAll('.cell-obs,.cell-notes')) field.hidden = !showDetailedColumns;
+        for (const name of ['input_x','input_y']) {
+          const field = form.elements[name]?.closest('.spreadsheet-cell');
+          if (field) field.hidden = !showDetailedColumns;
+        }
+      }
     });
   }
 
@@ -924,7 +972,7 @@ function renderOperationalTable(rows) {
       <div class="empty-state">
         <p>Nenhuma linha adicionada a este lote de precificação.</p>
         ${canEditAll && status === 'rascunho' ? `
-          <button type="button" class="btn btn-primary btn-sm" style="margin-top: 1rem;" id="empty-add-btn">
+          <button type="button" class="btn btn-primary btn-sm"  id="empty-add-btn">
             + Adicionar Primeiro Item
           </button>
         ` : ''}
@@ -1033,7 +1081,11 @@ function supplierOptions(selectedId = '') {
 }
 
 function renderItemForm(item = {}) {
-  if (activeUpdateData?.status === 'em_analise' && !item.id) return;
+  if (activeUpdateData?.status === 'em_analise' && !item.id) {
+    const container = $('#itemform');
+    if (container) container.textContent = 'Selecione uma linha para editar.';
+    return;
+  }
   const container = $('#itemform');
   if (!container) return;
 
@@ -1130,6 +1182,15 @@ function renderItemForm(item = {}) {
     </form>
   `;
 
+  container.querySelectorAll('.spreadsheet-cell').forEach(cell => {
+    const control = cell.querySelector('input,select');
+    const label = cell.querySelector('label');
+    if (control && label) {
+      control.id = `item-field-${control.name}`;
+      label.htmlFor = control.id;
+    }
+  });
+
   // Cancelar ou Limpar
   $('#btn-cancel-item')?.addEventListener('click', () => {
     renderItemForm();
@@ -1157,19 +1218,22 @@ function renderManagerItemForm(item) {
   const editable = [['AC','Sugerido Atacado'],['AD','Preço B Atacado'],['AE','Sugerido Matriz'],['AF','Preço B Matriz'],['AG','Preço Recife']];
   const body = `<form id="manager-item-form" class="admin-form"><label>Anotações<input name="note_ab" value="${escapeHtml(item.note_ab || '')}"></label>${editable.map(([code,label]) => {
     const rawValue = getOperationalValue(item, code);
-    const value = rawValue === '' || rawValue === null || rawValue === undefined
-      ? ''
-      : (Number.isFinite(Number(rawValue)) ? Number(rawValue).toFixed(2) : '');
-    return `<label>${label}<input name="${code}" type="number" step="0.01" value="${escapeHtml(value)}"></label>`;
+    const value = rawValue === '' || rawValue === null || rawValue === undefined ? '' : String(rawValue);
+    return `<label>${label}<input name="${code}" type="number" step="any" value="${escapeHtml(value)}"></label>`;
   }).join('')}</form>`;
   openModal(`Revisar linha: ${item.reference || item.id}`, body, '<button class="btn btn-secondary" id="manager-cancel">Cancelar</button><button class="btn btn-primary" id="manager-save">Salvar alterações</button>');
   $('#manager-cancel')?.addEventListener('click', closeModal);
   $('#manager-save')?.addEventListener('click', async () => {
     const form = $('#manager-item-form');
     const values = Object.fromEntries(new FormData(form));
-    const effective_values = Object.fromEntries(editable.filter(([code]) => values[code] !== '').map(([code]) => [code, values[code]]));
+    const effective_values = Object.fromEntries(editable
+      .filter(([code]) => values[code] !== String(getOperationalValue(item, code) ?? ''))
+      .map(([code]) => [code, values[code] === '' ? null : values[code]]));
+    const changes = {version:item.version, effective_values};
+    if (values.note_ab !== (item.note_ab || '')) changes.note_ab = values.note_ab;
+    if (!Object.keys(effective_values).length && !('note_ab' in changes)) { closeModal(); return; }
     try {
-      await api(`/items/${item.id}`, {method:'PUT', body:JSON.stringify({version:item.version, note_ab:values.note_ab, effective_values})});
+      await api(`/items/${item.id}`, {method:'PUT', body:JSON.stringify(changes)});
       closeModal();
       await openUpdate(activeUpdate);
       showToast('Alterações de análise salvas.', 'success');
@@ -1201,6 +1265,11 @@ function collectFormData() {
 }
 
 async function saveItem(itemId = null) {
+  if (saveInProgress) return;
+  saveInProgress = true;
+  const selectedUpdate = activeUpdate;
+  const button = $('#item-edit-form button[type="submit"]');
+  if (button) button.disabled = true;
   try {
     const payload = collectFormData();
 
@@ -1225,7 +1294,7 @@ async function saveItem(itemId = null) {
 
     const url = itemId
       ? `/items/${itemId}`
-      : `/updates/${activeUpdate}/items`;
+      : `/updates/${selectedUpdate}/items`;
 
     await api(url, {
       method: itemId ? 'PUT' : 'POST',
@@ -1234,7 +1303,8 @@ async function saveItem(itemId = null) {
 
     showToast(itemId ? 'Linha atualizada com sucesso!' : 'Linha inserida na planilha!', 'success');
     
-    await openUpdate(activeUpdate);
+    if (String(activeUpdate) !== String(selectedUpdate)) return;
+    await openUpdate(selectedUpdate);
     await loadDashboard();
 
     // Mantém a barra de planilha pronta para inserção contínua
@@ -1245,6 +1315,9 @@ async function saveItem(itemId = null) {
 
   } catch (error) {
     showToast(error.message, 'error');
+  } finally {
+    saveInProgress = false;
+    if (button) button.disabled = false;
   }
 }
 
@@ -1320,10 +1393,10 @@ async function loadSuppliers() {
                     ${isNacional ? 'Nacional' : 'Importado'}
                   </span>
                 </td>
-                <td class="cell-numeric">${formatValue(s.ipi)}%</td>
-                <td class="cell-numeric">${formatValue(s.simples)}%</td>
-                <td class="cell-numeric">${formatValue(s.freight)}%</td>
-                <td class="cell-numeric">${formatValue(s.margin_old)}%</td>
+                <td class="cell-numeric">${escapeHtml(formatValue(s.ipi))}%</td>
+                <td class="cell-numeric">${escapeHtml(formatValue(s.simples))}%</td>
+                <td class="cell-numeric">${escapeHtml(formatValue(s.freight))}%</td>
+                <td class="cell-numeric">${escapeHtml(formatValue(s.margin_old))}%</td>
                 <td>
                   <span class="badge badge-success">Ativo</span>
                 </td>
@@ -1369,7 +1442,7 @@ async function loadSettings() {
             <tr>
               <th>Parâmetro</th>
               <th>Valor Atual</th>
-              ${isAdmin ? '<th style="text-align: right;">Ação</th>' : ''}
+              ${isAdmin ? '<th class="text-right">Ação</th>' : ''}
             </tr>
           </thead>
           <tbody>
@@ -1383,7 +1456,7 @@ async function loadSettings() {
                   <span class="setting-val">${escapeHtml(formatSettingValue(s))}</span>
                 </td>
                 ${isAdmin ? `
-                  <td style="text-align: right;">
+                  <td class="text-right">
                     <button type="button" class="btn btn-secondary btn-sm" data-edit-setting="${escapeHtml(s.key)}">
                       Editar
                     </button>
@@ -1428,6 +1501,16 @@ async function loadAdminTab(tab) {
       $('#create-supplier')?.addEventListener('click', () => editAdminSupplier());
       root.querySelectorAll('[data-supplier-edit]').forEach(button => button.addEventListener('click', () => editAdminSupplier(rows.find(s => s.id === Number(button.dataset.supplierEdit)))));
       root.querySelectorAll('[data-supplier-toggle]').forEach(button => button.addEventListener('click', async () => { try { const supplier=rows.find(s => s.id === Number(button.dataset.supplierToggle)); await api(`/admin/suppliers/${supplier.id}`, {method:'PUT',body:JSON.stringify({...supplier,active:!supplier.active})}); suppliers=[]; await loadAdminTab('suppliers'); } catch(error) { showToast(error.message,'error'); } }));
+    } else if (tab === 'audit') {
+      let cursor = null;
+      const showAudit = async () => {
+        const response = await api('/admin/audit' + (cursor ? `?before=${cursor}` : ''));
+        if (adminTab !== 'audit') return;
+        cursor = response.next_cursor;
+        root.innerHTML = `<div class="admin-heading"><h3>Auditoria</h3></div><div class="table-scroll-wrapper"><table class="erp-table"><thead><tr><th>Data UTC</th><th>Usuário</th><th>Ação</th><th>Registro</th><th>Alterações</th></tr></thead><tbody>${response.items.map(a => `<tr><td>${escapeHtml(a.created_at)}</td><td>${escapeHtml(a.actor || 'Sistema')}</td><td>${escapeHtml(a.action)}</td><td>${escapeHtml(a.entity)} #${escapeHtml(a.entity_id)}</td><td><details><summary>Ver</summary><pre>${escapeHtml(a.old_values || '—')} → ${escapeHtml(a.new_values || '—')}</pre></details></td></tr>`).join('')}</tbody></table></div><button id="audit-next" class="btn btn-secondary" ${cursor ? '' : 'disabled'}>Anteriores</button>`;
+        $('#audit-next')?.addEventListener('click',showAudit);
+      };
+      await showAudit();
     } else {
       const settings = await api('/settings');
       const grouped = {};
@@ -1449,17 +1532,17 @@ function editAdminSupplier(supplier = {}) {
   const isEdit = Boolean(supplier.id);
   openModal(isEdit ? 'Editar fornecedor' : 'Cadastrar fornecedor', `<form id="admin-supplier-form" class="admin-form"><label>Nome<input name="name" required value="${escapeHtml(supplier.name || '')}"></label><label>Origem<select name="origin"><option value="N" ${supplier.origin === 'N' ? 'selected' : ''}>Nacional</option><option value="I" ${supplier.origin === 'I' ? 'selected' : ''}>Importado</option></select></label>${[['ipi','IPI'],['simples','Simples'],['freight','Frete'],['margin_old','Margem histórica'],['margin_manual','Margem manual']].map(([key,label]) => `<label>${label}<input name="${key}" type="number" step="any" value="${escapeHtml(supplier[key] || '')}"></label>`).join('')}${isEdit ? `<label class="admin-checkbox"><input type="checkbox" name="active" ${supplier.active ? 'checked' : ''}> Fornecedor ativo</label>` : ''}</form>`, '<button class="btn btn-secondary" id="admin-cancel">Cancelar</button><button class="btn btn-primary" id="admin-save">Salvar</button>');
   $('#admin-cancel')?.addEventListener('click', closeModal);
-  $('#admin-save')?.addEventListener('click', async () => { const form=$('#admin-supplier-form'); if (!form.reportValidity()) return; const data=Object.fromEntries(new FormData(form)); data.active = form.elements.active ? form.elements.active.checked : true; try { await api(isEdit?`/admin/suppliers/${supplier.id}`:'/admin/suppliers',{method:isEdit?'PUT':'POST',body:JSON.stringify(data)}); suppliers=[]; closeModal(); loadAdminTab('suppliers'); } catch(error) { showToast(error.message,'error'); } });
+  $('#admin-save')?.addEventListener('click', async () => { const form=$('#admin-supplier-form'); if (!form.reportValidity()) return; const data=Object.fromEntries(new FormData(form)); for (const field of ['ipi','simples','freight','margin_old']) if (data[field] === '') data[field] = '0'; data.active = form.elements.active ? form.elements.active.checked : true; try { await api(isEdit?`/admin/suppliers/${supplier.id}`:'/admin/suppliers',{method:isEdit?'PUT':'POST',body:JSON.stringify(data)}); suppliers=[]; closeModal(); loadAdminTab('suppliers'); } catch(error) { showToast(error.message,'error'); } });
 }
 
 function openEditSettingModal(setting) {
   const bodyHtml = `
     <form id="setting-modal-form">
-      <div class="form-group" style="margin-bottom: 1rem;">
+      <div class="form-group" >
         <label>Parâmetro</label>
         <input class="setting-name-input" value="${escapeHtml(setting.name || setting.key)}" disabled>
       </div>
-      <div class="form-group" style="margin-bottom: 1rem;">
+      <div class="form-group" >
         <label>Valor atual ${percentageSettingKeys.has(setting.key) ? '(%)' : ''}</label>
         <input id="modal-setting-value" type="number" value="${escapeHtml(settingInputValue(setting))}" step="any" required>
         <small class="section-subtitle">${escapeHtml(setting.description || (percentageSettingKeys.has(setting.key) ? 'Informe o valor em porcentagem.' : 'Informe o valor do parâmetro conforme a planilha.'))}</small>
@@ -1487,7 +1570,7 @@ function openEditSettingModal(setting) {
     try {
       await api(`/settings/${setting.key}`, {
         method: 'POST',
-        body: JSON.stringify({ value: String(percentageSettingKeys.has(setting.key) ? Number(val) / 100 : Number(val)) })
+        body: JSON.stringify({ value: shiftDecimal(val, percentageSettingKeys.has(setting.key) ? -2 : 0) })
       });
 
       showToast(`Parâmetro ${setting.name || setting.key} atualizado!`, 'success');
@@ -1528,7 +1611,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Modal Close
   $('#modal-close-btn')?.addEventListener('click', closeModal);
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !$('#erp-modal')?.hidden) closeModal();
+    const modal = $('#erp-modal');
+    if (modal?.hidden) return;
+    if (event.key === 'Escape') closeModal();
+    if (event.key === 'Tab') {
+      const nodes = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href]')];
+      const first = nodes[0], last = nodes.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    }
   });
 
   // Autenticação
@@ -1563,7 +1654,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (page === 'suppliers') loadSuppliers();
       if (page === 'settings') loadSettings();
-      if (page === 'admin') loadAdminTab(adminTab);
       if (page === 'prices') refresh();
     });
   });

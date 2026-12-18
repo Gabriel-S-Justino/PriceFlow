@@ -1832,3 +1832,7 @@ body.sidebar-collapsed main { margin-left: 4.5rem; }
     width: 100%;
   }
 }
+
+.span-all { grid-column: 1 / -1; }
+.text-right { text-align: right; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; } }

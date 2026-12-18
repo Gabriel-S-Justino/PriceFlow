@@ -5,6 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import create_app
 from app.db import get_db
+from app.services.validation_service import PARAMS
 from werkzeug.security import generate_password_hash
 
 
@@ -26,6 +27,8 @@ def test_three_status_workflow_and_manager_field_restrictions(tmp_path):
             'INSERT INTO suppliers(name,origin,ipi,simples,freight,margin_old) VALUES(?,?,?,?,?,?)',
             ('Supplier', 'N', '0.05', '0', '0', '0.7')
         )
+        db.executemany('INSERT INTO global_settings(key,value) VALUES(?,?)',
+                       [(k,v[2]) for k,v in PARAMS.items()])
         db.commit()
 
     clients = {role: app.test_client() for role in ('admin', 'operator', 'manager')}
@@ -132,13 +135,12 @@ def test_admin_can_manage_accounts_and_suppliers_and_revoked_role_is_enforced(tm
 def test_legacy_finalized_status_is_migrated(tmp_path):
     db_path = str(tmp_path / 'legacy.sqlite')
     config = {'TESTING': True, 'DATABASE': db_path, 'SECRET_KEY': 'migration-secret', 'AUDIT_LOG_DIR': str(tmp_path / 'migration-logs')}
-    first_app = create_app(config)
-    with first_app.app_context():
-        db = get_db()
-        db.execute(
-            "INSERT INTO price_updates(title,reference_date,reference_year,status) VALUES('Old','2025-01-01',2025,'finalizada')"
-        )
-        db.commit()
+    import sqlite3
+    legacy = sqlite3.connect(db_path)
+    legacy.executescript(Path('database/migrations/001_initial.sql').read_text(encoding='utf-8'))
+    legacy.execute("INSERT INTO price_updates(title,reference_date,reference_year,status) VALUES('Old','2025-01-01',2025,'finalizada')")
+    legacy.commit()
+    legacy.close()
 
     migrated_app = create_app(config)
     with migrated_app.app_context():

@@ -28,9 +28,13 @@ def create_app(test_config=None):
     if test_config:
         app.config.update(test_config)
 
-    if not app.config.get('SECRET_KEY') and not app.testing:
+    if not app.testing and (not app.config.get('SECRET_KEY') or len(app.config['SECRET_KEY']) < 32 or app.config['SECRET_KEY'] == 'ponha_uma_chave_secreta_aqui'):
         raise RuntimeError('Configure SECRET_KEY no arquivo .env antes de iniciar.')
 
+    if not 1 <= app.config['SESSION_MINUTES'] <= 1440:
+        raise RuntimeError('SESSION_MINUTES deve estar entre 1 e 1440.')
+    if is_prod and not app.testing and not app.config['SESSION_COOKIE_SECURE']:
+        raise RuntimeError('Produção exige SESSION_COOKIE_SECURE=true. Para HTTP local use FLASK_ENV=development.')
     app.permanent_session_lifetime = timedelta(minutes=app.config['SESSION_MINUTES'])
     os.makedirs(app.instance_path, exist_ok=True)
 
@@ -55,7 +59,9 @@ def create_app(test_config=None):
     def healthcheck():
         try:
             db = get_db()
-            db.execute('SELECT 1').fetchone()
+            db.execute('SELECT id FROM users LIMIT 1').fetchone()
+            db.execute('SELECT id FROM global_settings LIMIT 1').fetchone()
+            db.execute('SELECT version FROM schema_migrations LIMIT 1').fetchone()
             return jsonify(status='ok'), 200
         except Exception:
             app.logger.exception('Falha interna no health check')

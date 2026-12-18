@@ -1,6 +1,9 @@
-Comando executado: pytest -q tests
-Saída real: [32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m                                                                   [100%][0m
-[32m[32m[1m6 passed[0m[32m in 0.03s[0m[0m
-Código de saída: 0.
-Escopo executado: 6 testes unitários do motor Decimal, cobrindo casos 1–6 a duas casas, precisão total do caso 1, regra H com diferenciação de maiúsculas, override H, fornecedor ausente e independência de Z.
-Não executado: testes de integração HTTP/Flask, autenticação/CSRF, permissões, concorrência 409, importação por CLI e exportação ponta a ponta. Flask não está instalado neste ambiente e a instalação de dependências não foi possível por indisponibilidade de rede.
+Verificação técnica — 17/12/2026
+Comandos:
+  python -m coverage run --source=app,scripts -m pytest -q
+  python -m coverage report --fail-under=78
+  python -m ruff check --select E9,F63,F7,F82 app scripts tests
+  node --check app/static/app.js
+  python -m pip_audit -r requirements.txt --no-deps --disable-pip
+
+Resultados detalhados e limites: docs/hardening.md.

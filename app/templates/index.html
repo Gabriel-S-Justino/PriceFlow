@@ -317,6 +317,7 @@
                         <button type="button" class="btn btn-secondary" data-admin-tab="users">Usuários</button>
                         <button type="button" class="btn btn-secondary" data-admin-tab="suppliers">Fornecedores</button>
                         <button type="button" class="btn btn-secondary" data-admin-tab="settings">Parâmetros globais</button>
+                        <button type="button" class="btn btn-secondary" data-admin-tab="audit">Auditoria</button>
                     </div>
                     <div id="admin-content"></div>
                 </section>
@@ -338,7 +339,7 @@
                                 <circle cx="11" cy="11" r="8"></circle>
                                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
-                            <input id="supplierq" placeholder="Buscar por razão social ou fantasia..." autocomplete="off">
+                            <input id="supplierq" aria-label="Buscar fornecedor" placeholder="Buscar por razão social ou fantasia..." autocomplete="off">
                         </div>
                         <span id="supplier-count-badge" class="badge badge-neutral">Carregando...</span>
                     </div>
@@ -374,7 +375,7 @@
 
     <!-- MODAL ERP PARA EDIÇÃO DE PARÂMETROS OU CONFIRMAÇÕES -->
     <div id="erp-modal" class="modal-backdrop" hidden>
-        <div class="modal-dialog">
+        <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div class="modal-header">
                 <h3 id="modal-title">Título do Modal</h3>
                 <button type="button" id="modal-close-btn" class="modal-close-btn" aria-label="Fechar">
